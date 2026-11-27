@@ -60,6 +60,11 @@ export function stepPanel(step, a) {
     const b = scn.background;
     return `
       ${head(1, 'Prepara la fiera', 'scegli il padiglione nel modellino del quartiere o nell’elenco e aprilo. Se va bene quello aperto, prosegui.')}
+      <div class="budget-entry">
+        <div><p class="budget-entry__title">Budget degli espositori</p>
+        <p class="hint">Indica quanto può spendere ogni espositore. Anteprima: non cambia ancora disposizioni né prezzi.</p></div>
+        <button type="button" class="btn btn--ghost" data-budget-open="1">Budget degli espositori</button>
+      </div>
       ${campusSection(a)}
       <div class="panel-section">
         <h3>Aperto ora: ${esc(scn.name || 'Scenario')}</h3>
@@ -519,4 +524,40 @@ export function moveTools(a) {
       <button type="button" class="icon-btn" id="move-next" aria-label="Spostamento successivo">›</button>
     </span>`;
   return `${stepper}<button type="button" class="move-scope" id="btn-move-scope" aria-pressed="${a.moveScope === 'all'}">${a.moveScope === 'all' ? 'Una freccia alla volta' : `Tutte le frecce (${n})`}</button><button type="button" class="move-scope" id="btn-toggle-moves" aria-pressed="${!a.showMoves}">${a.showMoves ? 'Nascondi frecce' : 'Mostra frecce'}</button>`;
+}
+
+// Anteprima: budget degli espositori. Solo raccolta in pagina; nessun uso nei calcoli, nessun salvataggio.
+export function budgetPanel(a) {
+  const { scn, budgets } = a;
+  const filled = scn.stands.filter((st) => budgets[st.id] != null).length;
+  return `
+    <button type="button" class="back" id="btn-budget-back">Torna a Prepara</button>
+    <p class="panel-step" style="margin-top:10px">Passo 1 di 6 · Prepara</p>
+    <h2 class="panel-title">Quanto può spendere ogni espositore?</h2>
+    <p class="panel-lead">Inserisci il budget massimo che ogni azienda è disposta a pagare per il proprio spazio espositivo.</p>
+    <p class="preview-note" role="note"><span class="preview-note__tag">Anteprima</span>i budget inseriti non vengono ancora utilizzati per calcolare le disposizioni o i prezzi. I valori di questa anteprima non vengono salvati: si perdono ricaricando la pagina o cambiando scenario.</p>
+    <div class="panel-section">
+      <div class="budget-head"><h3>Espositori dello scenario</h3><span class="hint" id="budget-count">${filled} di ${scn.stands.length} indicati</span></div>
+      <p class="hint" style="margin-bottom:8px">Lascia vuoto se il budget non è noto: vuoto significa «Non indicato», non zero.</p>
+      <table class="budget-table">
+        <thead><tr><th scope="col">Espositore</th><th scope="col">Budget massimo (€)</th></tr></thead>
+        <tbody>
+          ${scn.stands.map((st) => {
+            const v = budgets[st.id];
+            return `<tr>
+              <th scope="row"><label for="budget-${esc(st.id)}">${esc(st.name)}</label></th>
+              <td>
+                <input type="number" class="budget-input" id="budget-${esc(st.id)}" data-budget="${esc(st.id)}" min="0" step="100" inputmode="numeric" placeholder="Non indicato" value="${v != null ? v : ''}" aria-describedby="budget-err-${esc(st.id)}">
+                <span class="field__error" id="budget-err-${esc(st.id)}" role="alert"></span>
+              </td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div class="panel-section future-box">
+      <h3>Come verranno utilizzati questi dati</h3>
+      <p>In futuro il programma confronterà budget, superficie richiesta, rumore stimato e altre esigenze degli espositori per proporre posizioni compatibili. Potrai anche importare un elenco delle aziende con i rispettivi budget, invece di compilarli uno alla volta.</p>
+    </div>
+    <div class="panel-next"><p class="next-label">Quando hai finito</p><button type="button" class="btn btn--primary btn--block" id="btn-budget-done">Torna a Prepara</button></div>`;
 }

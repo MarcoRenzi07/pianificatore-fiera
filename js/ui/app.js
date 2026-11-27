@@ -10,7 +10,7 @@ import { aiProvider } from '../core/ai-adapter.js';
 import { PlanView, layerImage } from './plan.js';
 import { RAMPS, SECTOR_COLORS, rampGradient } from './palette.js';
 import { motion, tweenObj, countUp, intro } from './motion.js';
-import { stepPanel, standPanel, priceBox, strip, liveCounts, moveTools, PRESETS, CONFIG_LABELS, esc } from './panels.js';
+import { stepPanel, standPanel, priceBox, strip, liveCounts, moveTools, budgetPanel, PRESETS, CONFIG_LABELS, esc } from './panels.js';
 import { generateHall, hallById } from './campus.js';
 import { buildReportSnapshot, reportBody, reportMap, standaloneReport, describeChange } from './report.js';
 
@@ -27,6 +27,7 @@ const state = {
   sim: null, playing: false, speed: 15, acc: 0, lastTs: 0, prevXY: null, curXY: null, kinds: null,
   anim: { rects: {}, ghosts: [], intro: {}, floor: [], flowAlpha: 0, ringAlpha: 0, phase: 0, ringBoost: 0 },
   bgImage: null, dirty: true, densityStamp: 0, campusSel: null,
+  budgetOpen: false, budgets: {}, // anteprima budget: solo in memoria, mai nello scenario
   moveScope: 'selected', focusMove: null, split: false, resultsSignature: null, report: null,
 };
 window.__fiera = state;
@@ -338,7 +339,7 @@ function panelCtx() {
     scn: state.scn, configs: state.configs, active: state.active, activeKey: activeKey(), selected: state.selected,
     layer: state.layer, layerName: LAYER_NAMES[state.layer], progress: state.progress, searching: state.searching,
     counts: c ? { walk: c.walk - slow, dwell: c.dwell, slow, done: c.done } : null,
-    stepName: STEP_NAMES[state.step], showMoves: state.showMoves, campusSel: state.campusSel,
+    stepName: STEP_NAMES[state.step], showMoves: state.showMoves, campusSel: state.campusSel, budgets: state.budgets,
     reportReady: reportReady(), moveScope: state.moveScope, focusId: focusStandId(), changedIds: changedIds(),
     searchNote: state.configs.consigliata ? `Proposta scelta tra le ${state.evaluated.length || ''} varianti valutate con ricerca locale (seme ${state.scn.params.seed}). Non è garantito che sia la migliore possibile.` : '',
   };
@@ -451,7 +452,7 @@ function renderSide() {
   const sameView = renderSide.lastKey === `${state.selected}|${state.step}`;
   renderSide.lastKey = `${state.selected}|${state.step}`;
   const a = panelCtx();
-  box.innerHTML = state.selected ? standPanel(a) : stepPanel(state.step, a);
+  box.innerHTML = state.selected ? standPanel(a) : state.step === 'prepara' && state.budgetOpen ? budgetPanel(a) : stepPanel(state.step, a);
   if (sameView) box.querySelectorAll('details').forEach((d, i) => { if (openDetails[i]) d.open = true; });
   if (state.selected) renderPriceBox();
   countUp(box);
@@ -530,7 +531,7 @@ function renderLegend() {
 // ------------------------------------------------------------------ azioni
 function goStep(step, { play = false } = {}) {
   const prev = state.step;
-  state.step = step; state.selected = null;
+  state.step = step; state.selected = null; state.budgetOpen = false;
   if (step === 'prepara' && prev !== 'prepara' && state.view !== 'campus') setViewRadio('campus');
   if (step !== 'prepara' && state.view === 'campus') setViewRadio(preferredHallView());
   if (scene3d) scene3d.select(null);
@@ -592,6 +593,26 @@ function bindSide() {
   const box = $('#side-inner');
   box.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => goStep(b.dataset.goto, { play: b.dataset.play === '1' })));
   box.querySelectorAll('[data-select]').forEach((b) => b.addEventListener('click', () => selectStand(b.dataset.select)));
+  // anteprima budget
+  const openBudget = (on) => { state.budgetOpen = on; renderSide(); $('#side').scrollTop = 0; (on ? document.getElementById('budget-' + state.scn.stands[0]?.id) : box.querySelector('[data-budget-open]'))?.focus({ preventScroll: true }); };
+  box.querySelectorAll('[data-budget-open]').forEach((b) => b.addEventListener('click', () => openBudget(true)));
+  ['btn-budget-back', 'btn-budget-done'].forEach((id) => document.getElementById(id)?.addEventListener('click', () => openBudget(false)));
+  box.querySelectorAll('[data-budget]').forEach((inp) => {
+    const err = document.getElementById('budget-err-' + inp.dataset.budget);
+    const check = (commit) => {
+      const raw = inp.value.trim();
+      const bad = inp.validity.badInput || (raw !== '' && (!Number.isFinite(Number(raw)) || Number(raw) < 0));
+      inp.setAttribute('aria-invalid', String(bad));
+      err.textContent = bad ? 'Scrivi un importo in euro, zero o maggiore. Lascia vuoto se non è indicato.' : '';
+      if (!commit) return;
+      if (bad) { delete state.budgets[inp.dataset.budget]; return; }
+      if (raw === '') delete state.budgets[inp.dataset.budget]; else state.budgets[inp.dataset.budget] = Number(raw);
+      const c = document.getElementById('budget-count');
+      if (c) c.textContent = `${state.scn.stands.filter((st) => state.budgets[st.id] != null).length} di ${state.scn.stands.length} indicati`;
+    };
+    inp.addEventListener('input', () => check(false));
+    inp.addEventListener('change', () => check(true));
+  });
   box.querySelectorAll('[data-hall]').forEach((b) => b.addEventListener('click', () => { selectHall(b.dataset.hall); const n = document.querySelector(`[data-hall="${CSS.escape(b.dataset.hall)}"]`); if (n) n.focus(); }));
   box.querySelectorAll('[data-open-hall]').forEach((b) => b.addEventListener('click', () => openHall(b.dataset.openHall)));
   box.querySelectorAll('[data-open-base]').forEach((b) => b.addEventListener('click', () => { useScenario(defaultScenario(), 'Aperta la pianta dimostrativa semplice (12 espositori).'); setViewRadio('plan'); }));
@@ -704,7 +725,7 @@ function loadBackground() {
 }
 
 function useScenario(scn, message) {
-  state.scn = scn; state.active = 'iniziale'; state.selected = null; state.showMoves = false;
+  state.scn = scn; state.active = 'iniziale'; state.selected = null; state.showMoves = false; state.budgets = {}; state.budgetOpen = false;
   state.configs = { iniziale: null, consigliata: null, personale: null };
   state.anim.rects = {};
   if (scene3d) scene3d.setScenario(scn);
