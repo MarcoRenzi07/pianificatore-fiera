@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control Room — Pianificatore fiera</title>
+<meta name="description" content="Prototipo per organizzatori di fiere: confronta disposizioni degli stand su una piantina dimostrativa, con persone simulate, rumore relativo e prezzi indicativi spiegati.">
+<meta name="theme-color" content="#0D1722">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="Pianificatore fiera">
+<meta property="og:description" content="Prototipo dimostrativo: disposizione degli stand, flussi di visitatori simulati, rumore relativo e prezzi indicativi spiegati.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230D1722'/%3E%3Cpath d='M16 5 26 10.5v11L16 27 6 21.5v-11z' fill='none' stroke='%2383EBD3' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M6 10.5 16 16l10-5.5M16 16v11' fill='none' stroke='%2383EBD3' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/control-room.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+<script src="vendor/gsap.min.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#pianta">Vai alla pianta</a>
+
+<header class="bar">
+  <div class="brand">
+    <svg class="brand__mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M16 4 27 10v12L16 28 5 22V10z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M5 10l11 6 11-6M16 16v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+    <div><h1 class="brand__name">Control Room</h1><p class="brand__subtitle">Pianificatore della fiera</p></div>
+  </div>
+  <nav class="steps" aria-label="Percorso di lavoro">
+    <ol>
+      <li><button type="button" data-step="prepara"><span class="steps__n">1</span>Prepara</button></li>
+      <li><button type="button" data-step="obiettivi"><span class="steps__n">2</span>Obiettivi</button></li>
+      <li><button type="button" data-step="simula"><span class="steps__n">3</span>Simula</button></li>
+      <li><button type="button" data-step="confronta"><span class="steps__n">4</span>Confronta</button></li>
+      <li><button type="button" data-step="stand"><span class="steps__n">5</span>Stand e prezzi</button></li>
+      <li><button type="button" data-report="1" id="nav-report" disabled><span class="steps__n">6</span>Report</button></li>
+    </ol>
+  </nav>
+  <div class="bar__end">
+    <button type="button" class="synthetic" id="btn-limits" aria-haspopup="dialog"><span class="synthetic__dot" aria-hidden="true"></span>Dati sintetici</button>
+    <details class="filemenu" id="filemenu">
+      <summary>File</summary>
+      <div class="filemenu__list">
+        <button type="button" id="btn-save">Salva nel browser</button>
+        <button type="button" id="btn-export">Esporta scenario JSON</button>
+        <label for="file-import" class="filemenu__file">Importa scenario JSON</label>
+        <input class="sr-only" type="file" id="file-import" accept="application/json,.json">
+        <button type="button" id="btn-demo">Ripristina la demo</button>
+      </div>
+    </details>
+  </div>
+</header>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+<div class="workspace-context">
+  <div class="ctx__where"><p class="ctx__label">Pianificazione esposizione</p><p id="context-hall"></p><p id="context-detail"></p></div>
+  <section class="strip" id="strip" aria-label="Disposizione mostrata e differenze"></section>
+  <span id="context-state" role="status" aria-live="polite"></span>
+</div>
+
+<main class="work" id="top">
+  <section class="stage" aria-labelledby="stage-title">
+    <h2 class="sr-only" id="stage-title">Pianta del padiglione</h2>
+    <div class="stage__top">
+      <div class="seg" role="radiogroup" aria-label="Livello mostrato" id="layer-switch">
+        <label><input type="radio" name="layer" value="layout" checked><span>Disposizione</span></label>
+        <label><input type="radio" name="layer" value="flow"><span>Flussi</span></label>
+        <label><input type="radio" name="layer" value="density"><span>Affollamento</span></label>
+        <label><input type="radio" name="layer" value="noise"><span>Rumore</span></label>
+        <label><input type="radio" name="layer" value="price"><span>Prezzi</span></label>
+      </div>
+      <div class="seg seg--view" role="radiogroup" aria-label="Vista" id="view-switch">
+        <label><input type="radio" name="view" value="campus"><span>Quartiere</span></label>
+        <label><input type="radio" name="view" value="plan" checked><span>Pianta</span></label>
+        <label><input type="radio" name="view" value="model"><span>Modellino 3D</span></label>
+      </div>
+    </div>
+
+    <div class="viewport" id="viewport">
+      <canvas id="pianta" tabindex="0" role="img" aria-label="Pianta del padiglione"></canvas>
+      <div id="comparison-maps" class="comparison-maps" hidden aria-label="Disposizioni affiancate"></div>
+      <div class="model" id="campus" hidden>
+        <p class="model__hint">Clic su un padiglione per sceglierlo, doppio clic per aprirlo. Trascina per ruotare.</p>
+      </div>
+      <div class="model" id="model" hidden>
+        <p class="model__hint" id="model-hint">Trascina per ruotare, rotella o due dita per lo zoom.</p>
+        <div class="cam-tools" id="cam-tools" role="group" aria-label="Inquadratura del modellino 3D">
+          <button type="button" id="cam-all"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Mostra tutto</button>
+          <button type="button" id="cam-stand" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Inquadra lo stand</button>
+          <button type="button" id="cam-top"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h13M10 3.5v13" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>Vista dall’alto</button>
+          <button type="button" id="btn-home"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14v10H3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 5v10M13 5v10" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>Pianta 2D</button>
+        </div>
+      </div>
+    </div>
+    <div class="legend" id="legend" aria-live="off"></div>
+    <div class="compare-tools" id="compare-tools" hidden><button type="button" class="btn btn--ghost" id="btn-split" aria-pressed="false">Affianca prima / dopo</button><span id="move-tools" class="compare-tools"></span><button type="button" class="btn btn--ghost" id="btn-report" disabled>Genera report</button></div>
+
+    <div class="player" role="group" aria-label="Riproduzione della simulazione">
+      <p class="player__title">Simulazione<span id="player-sub"></span></p>
+      <button type="button" class="player__play" id="btn-play" aria-label="Avvia la simulazione">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" class="i-play"><path d="M5 3.5v13l11-6.5z" fill="currentColor"/></svg>
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" class="i-pause"><path d="M5 3.5h3.5v13H5zM11.5 3.5H15v13h-3.5z" fill="currentColor"/></svg>
+      </button>
+      <button type="button" class="player__btn" id="btn-reset" aria-label="Riporta la simulazione all’inizio">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 10a6 6 0 1 0 1.8-4.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.5 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <label class="player__scrub">
+        <span class="sr-only">Istante della simulazione</span>
+        <input type="range" id="scrub" min="0" max="1200" step="1" value="0">
+      </label>
+      <p class="player__time" id="sim-time"><span id="sim-t">0:00</span><span class="player__of"> di 20:00</span></p>
+      <label class="player__speed">
+        <span class="sr-only">Velocità di riproduzione</span>
+        <select id="speed">
+          <option value="5">5 s al secondo</option>
+          <option value="15" selected>15 s al secondo</option>
+          <option value="40">40 s al secondo</option>
+          <option value="100">100 s al secondo</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <aside class="side" id="side" aria-label="Pannello del passo">
+    <div class="side__inner" id="side-inner"></div>
+  </aside>
+</main>
+
+<dialog id="decision-report" class="decision-report" aria-labelledby="report-dialog-title">
+  <header class="report-toolbar"><div><h2 id="report-dialog-title">Report della disposizione</h2><p>Istantanea dei risultati · pronta da condividere</p></div><div class="report-actions"><button type="button" class="btn btn--ghost" id="report-download">Scarica report HTML</button><button type="button" class="btn btn--primary" id="report-print">Stampa / Salva PDF</button><button type="button" class="btn btn--ghost" id="report-close">Chiudi report</button></div></header>
+  <div id="report-content"></div>
+</dialog>
+
+<dialog class="limits" id="limits" aria-labelledby="limits-title">
+  <form method="dialog" class="limits__close"><button type="submit">Chiudi</button></form>
+  <h2 id="limits-title">Dati e limiti del prototipo</h2>
+  <p class="limits__lead">La demo usa un padiglione inventato. Funziona davvero, ma con dati sintetici e modelli semplificati. Uno scenario importato usa i tuoi dati, con gli stessi modelli semplificati.</p>
+  <h3>Cosa è reale</h3>
+  <ul>
+    <li>La simulazione gira davvero nel browser: ogni persona ha ingresso, mete, soste e uscita e cammina sul percorso più breve tra stand e ostacoli.</li>
+    <li>Cambiare disposizione cambia percorsi, affollamento, passaggi e punteggi. Con lo stesso seme le persone sono le stesse, quindi il confronto è alla pari.</li>
+    <li>Prezzi, punteggi e motivazioni sono calcolati dai risultati, con le formule visibili.</li>
+  </ul>
+  <h3>Cosa è semplificato</h3>
+  <ul>
+    <li><strong>Dati:</strong> piantina, espositori, intensità sonore, sensibilità e attrattività sono inventati.</li>
+    <li><strong>Persone:</strong> scelgono da 1 a 4 stand in un ordine fisso; niente gruppi, code o segnaletica. Il numero di persone disegnate è un campione: i passaggi al giorno sono una proiezione sul pubblico stimato che inserisci.</li>
+    <li><strong>Rumore:</strong> indice relativo da 0 a 100, non decibel: <span id="noise-formula"></span>. Ignora pareti, riflessioni e frequenze. Non è una simulazione acustica validata.</li>
+    <li><strong>Proposta:</strong> è la migliore tra alcune decine di varianti valutate, spostando espositori tra lotti prefissati. Non è garantita la migliore possibile e il padiglione non viene ridisegnato.</li>
+    <li><strong>Prezzi:</strong> fasce indicative del modello, non prezzi di mercato.</li>
+    <li><strong>Modellino 3D:</strong> volumi e altezze convenzionali, non un progetto architettonico.</li>
+  </ul>
+  <h3>Cosa non c’è ancora</h3>
+  <ul>
+    <li><span id="ai-status"></span> Le spiegazioni sono regole locali sui numeri. L’aggancio per un modello futuro passa da un server, senza chiavi nel browser.</li>
+    <li>Una piantina caricata è solo uno sfondo da posizionare a mano: muri e stand non vengono riconosciuti.</li>
+  </ul>
+</dialog>
+
+<script type="module" src="js/ui/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# risultati locali della Taste Skill (contengono percorsi del computer)
+.taste-skill/
+# screenshot della versione precedente; quelli attuali sono in screenshots-control-room-v2/
+screenshots-control-room/
+# output dei test
+shots/
+shots-*/
+.DS_Store
+node_modules/
