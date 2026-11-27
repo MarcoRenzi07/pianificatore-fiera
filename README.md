@@ -1,3 +1,5 @@
+**Sito online:** https://marcorenzi07.github.io/pianificatore-fiera/ (funziona anche da telefono). In locale: `node server.mjs`, poi http://127.0.0.1:8765/.
+
 > **Versione attuale: Control Room** (blu notte e menta, padiglione 3D realistico). Dettagli, verifiche e limiti in `CONTROL-ROOM.md`; screenshot reali in `screenshots-control-room/`.
 > Test eseguiti il 27/11/2026 (ultimo aggiornamento): `node --test tests/` 27/27; `tests/e2e.mjs` 86/86 con Chromium e 86/86 con WebKit. Screenshot recenti in `screenshots-control-room-v2/`.
 > File aggiunti in `vendor/three/addons/`: `environments/RoomEnvironment.js` e `utils/BufferGeometryUtils.js`, da three.js 0.170.0 (npm, licenza MIT come il resto di three.js, vedi `vendor/three/LICENSE`).
